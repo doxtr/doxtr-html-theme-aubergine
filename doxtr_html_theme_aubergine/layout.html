@@ -1,0 +1,16 @@
+{%- extends "doxtr_html_theme_core/layout.html" -%}
+
+{%- block header %}
+{%- if theme_announcement_banner %}
+<div class="doxtr-announcement" role="region" aria-label="Announcement">
+  <div class="doxtr-announcement-inner">{{ theme_announcement_banner }}</div>
+</div>
+{%- endif %}
+<a class="doxtr-skip-link" href="#main-content">{{ theme_skip_link_label|default('Skip to main content')|e }}</a>
+{% include "partials/header.html" %}
+{%- endblock %}
+
+{%- block content %}
+{{ super() }}
+{% include "partials/search_modal.html" %}
+{%- endblock %}

@@ -1,0 +1,29 @@
+{%- extends "layout.html" -%}
+
+{%- block body %}
+<section class="doxtr-search-page" aria-labelledby="doxtr-search-page-title">
+  <h1 id="doxtr-search-page-title">Smart Documentation Search</h1>
+  <p class="doxtr-search-help">
+    Supports German/diacritic folding (<code>konig</code> / <code>koenig</code> &rarr; <code>könig</code>,
+    <code>strasse</code> &rarr; <code>Straße</code>), proximity (<code>beer NEAR/5 Germany</code>,
+    <code>BEFORE/3</code>, <code>AFTER/3</code>), boolean operators (<code>AND</code>, <code>OR</code>,
+    <code>NOT</code>, <code>-term</code>), exact phrases (<code>"..."</code>), wildcards (<code>*</code>, <code>?</code>),
+    and field prefixes (<code>title:</code>, <code>heading:</code>).
+  </p>
+  <form class="doxtr-search-form" data-doxtr-search-form="page" role="search">
+    <label class="doxtr-sr-only" for="doxtr-search-page-input">Search documentation</label>
+    <input
+      id="doxtr-search-page-input"
+      class="doxtr-search-input"
+      type="search"
+      name="q"
+      autocomplete="off"
+      placeholder="Try: beer NEAR/5 Germany, konig, &quot;dark mode&quot;, title:theming..."
+      data-doxtr-search-input="page"
+    />
+    <button type="submit" class="doxtr-btn doxtr-btn-primary" tabindex="-1">Search</button>
+  </form>
+  <p class="doxtr-search-stats" role="status" data-doxtr-search-stats="page"></p>
+  <ol class="doxtr-search-results" data-doxtr-search-results="page"></ol>
+</section>
+{%- endblock %}

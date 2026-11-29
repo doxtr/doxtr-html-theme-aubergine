@@ -1,0 +1,48 @@
+<dialog
+  class="doxtr-search-modal"
+  id="doxtr-search-modal"
+  closedby="any"
+  aria-labelledby="doxtr-search-modal-title"
+>
+  <div class="doxtr-search-dialog-card" data-doxtr-search-card>
+    <div class="doxtr-search-dialog-head">
+      <h2 id="doxtr-search-modal-title" class="doxtr-search-dialog-title">Smart Search</h2>
+      <button
+        type="button"
+        class="doxtr-icon-btn"
+        data-doxtr-close-search
+        aria-label="Close search dialog"
+      >
+        <span aria-hidden="true">&#10005;</span>
+      </button>
+    </div>
+
+    <form class="doxtr-search-form" data-doxtr-search-form="modal" role="search">
+      <label class="doxtr-sr-only" for="doxtr-search-modal-input">Search documentation</label>
+      <input
+        id="doxtr-search-modal-input"
+        class="doxtr-search-input"
+        type="search"
+        name="q"
+        autocomplete="off"
+        placeholder="konig, beer NEAR/5 Germany, title:theming, &quot;dark mode&quot;..."
+        data-doxtr-search-input="modal"
+      />
+      <button type="submit" class="doxtr-btn doxtr-btn-primary" tabindex="-1">Search</button>
+    </form>
+
+    <div class="doxtr-search-syntax" aria-label="Supported query syntax">
+      <code>konig &harr; könig</code>
+      <code>NEAR/n</code>
+      <code>BEFORE/n</code>
+      <code>AFTER/n</code>
+      <code>AND / OR / NOT</code>
+      <code>"phrase"</code>
+      <code>title:</code>
+      <code>heading:</code>
+    </div>
+
+    <p class="doxtr-search-stats" role="status" data-doxtr-search-stats="modal"></p>
+    <ol class="doxtr-search-results" data-doxtr-search-results="modal"></ol>
+  </div>
+</dialog>

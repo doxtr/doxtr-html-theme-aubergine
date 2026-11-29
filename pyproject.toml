@@ -1,0 +1,53 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "doxtr-html-theme-aubergine"
+version = "0.1.0"
+authors = [{ name = "Jens Frey" }]
+description = "Default Aubergine Sphinx HTML theme (black/blue/orange/violet, PyData-inspired reading layout, and smart positional DevonTHINK-like search)."
+readme = "README.md"
+requires-python = ">=3.10"
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Framework :: Sphinx :: Extension",
+    "Framework :: Sphinx :: Theme",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Topic :: Documentation :: Sphinx",
+]
+dependencies = [
+    "doxtr-theme-core>=0.1.0",
+    "doxtr-html-theme-core>=0.1.0",
+    "doxtr-theme-aubergine>=0.1.0",
+    "Sphinx>=7.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/doxtr/doxtr-html-theme-aubergine"
+Repository = "https://github.com/doxtr/doxtr-html-theme-aubergine"
+Issues = "https://github.com/doxtr/doxtr-html-theme-aubergine/issues"
+
+[project.entry-points."sphinx.html_themes"]
+doxtr_aubergine = "doxtr_html_theme_aubergine"
+
+[tool.setuptools]
+include-package-data = true
+
+[tool.setuptools.packages.find]
+include = ["doxtr_html_theme_aubergine*"]
+
+[tool.setuptools.package-data]
+doxtr_html_theme_aubergine = [
+    "theme.conf",
+    "*.html",
+    "partials/*.html",
+    "static/*",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

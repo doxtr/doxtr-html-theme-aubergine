@@ -1,0 +1,514 @@
+"""Integration tests for doxtr-html-theme-aubergine and build-time search index."""
+
+from __future__ import annotations
+
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+from doxtr_theme_core import get_contrast_ratio
+
+
+def _build_sphinx(srcdir: Path, outdir: Path) -> None:
+    subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "sphinx",
+            "-b",
+            "html",
+            "-d",
+            str(outdir.parent / "doctrees"),
+            str(srcdir),
+            str(outdir),
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+
+
+def test_aubergine_html_theme_build_tokens_modal_and_smart_search(tmp_path: Path) -> None:
+    src = tmp_path / "src"
+    out = tmp_path / "out"
+    src.mkdir()
+
+    (src / "conf.py").write_text(
+        """
+extensions = ["doxtr_theme_aubergine"]
+project = "Aubergine Docs"
+""",
+        encoding="utf-8",
+    )
+    (src / "index.rst").write_text(
+        """
+Aubergine Guide
+===============
+
+.. toctree::
+   :maxdepth: 2
+
+   brewing
+   heritage
+""",
+        encoding="utf-8",
+    )
+    (src / "brewing.rst").write_text(
+        """
+Brewing Traditions
+==================
+
+Bavarian Purity
+---------------
+
+Craft beer brewed across southern Germany showcases pure ingredients.
+
+Far exports send craft beer through many ports before reaching northern Germany.
+""",
+        encoding="utf-8",
+    )
+    (src / "heritage.rst").write_text(
+        """
+Heritage Notes
+==============
+
+König und Straße
+----------------
+
+Der König besuchte ein altes Café an der Schlossstraße.
+
+.. stylebox:: custom-aub
+   :title: Aubergine Callout
+   :tone: info
+
+   Palette in black, blue, orange, and violet.
+
+.. code-block:: python
+
+   # Comment in light and dark mode
+   def answer(value: int = 42) -> str:
+       return f"aubergine-{value}"
+""",
+        encoding="utf-8",
+    )
+
+    _build_sphinx(src, out)
+
+    index_html = (out / "index.html").read_text(encoding="utf-8")
+    heritage_html = (out / "heritage.html").read_text(encoding="utf-8")
+    tokens_css = (out / "_static" / "doxtr-tokens.css").read_text(encoding="utf-8")
+    aub_css = (out / "_static" / "doxtr-aubergine.css").read_text(encoding="utf-8")
+    search_js = out / "_static" / "doxtr-search.js"
+    search_json = out / "_static" / "doxtr-search-index.json"
+
+    assert search_js.is_file()
+    assert search_json.is_file()
+    assert "doxtr-tokens.css" in index_html
+    assert "doxtr-core.css" in index_html
+    assert "doxtr-aubergine.css" in index_html
+    assert index_html.index("doxtr-core.css") < index_html.index("doxtr-aubergine.css")
+    assert "--dd-primary: #5B21B6;" in tokens_css
+    assert "--dd-secondary: #1D4ED8;" in tokens_css
+    assert "--dd-accent: #C2410C;" in tokens_css
+    assert "Ubuntu Sans" in tokens_css
+    assert "doxtr-search-modal" in index_html
+    assert 'closedby="any"' in index_html
+    assert 'role="dialog"' not in index_html
+    assert "in oklch" not in aub_css
+    assert "Aubergine Callout" in heritage_html
+    assert "pygments_dark_css" in index_html
+
+    for pyg_name, bg_default in (("pygments.css", "#FAF8FC"), ("pygments_dark.css", "#1A1721")):
+        pyg_css = (out / "_static" / pyg_name).read_text(encoding="utf-8")
+        assert "var(--dd-code-bg, var(--dd-surface))" in pyg_css
+        for sel, body in re.findall(r"([^{}]+)\{([^{}]*)\}", pyg_css):
+            if sel.strip() == ".highlight":
+                continue
+            bg_m = re.search(r"background(?:-color)?:\s*(#[0-9A-Fa-f]{3,6})", body)
+            bg = bg_m.group(1) if bg_m else bg_default
+            for fg in re.findall(r"(?<![-\w])color:\s*(#[0-9A-Fa-f]{3,6})", body):
+                assert get_contrast_ratio(fg, bg) >= 4.5, f"{pyg_name} {sel} {fg} on {bg}"
+
+    modal_match = re.search(r"<dialog\b[^>]*doxtr-search-modal[^>]*>", index_html, re.DOTALL)
+    assert modal_match is not None and "aria-modal" not in modal_match.group(0)
+
+    # Verify real build-time positional index with Node engine
+    payload = json.loads(search_json.read_text(encoding="utf-8"))
+    assert "konig" in payload["postings"]
+    assert "koenig" in payload["postings"]
+    assert "strasse" not in payload["postings"] or "schlossstrasse" in payload["postings"]
+    assert "cafe" in payload["postings"]
+
+    node_script = """
+const fs = require("node:fs");
+const search = require(process.argv[1]);
+const idx = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
+const r1 = search.searchIndex(idx, "konig");
+const r2 = search.searchIndex(idx, "koenig");
+const r3 = search.searchIndex(idx, "beer NEAR/5 Germany");
+const r4 = search.searchIndex(idx, "cafe AND schlossstrasse");
+console.log(JSON.stringify({r1, r2, r3, r4}));
+"""
+    proc = subprocess.run(
+        ["node", "-e", node_script, str(search_js), str(search_json)],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    res = json.loads(proc.stdout)
+    assert len(res["r1"]) >= 1 and any("heritage.html" in r["url"] for r in res["r1"])
+    assert len(res["r2"]) >= 1 and any("heritage.html" in r["url"] for r in res["r2"])
+    assert len(res["r3"]) == 1 and "brewing.html" in res["r3"][0]["url"]
+    assert len(res["r4"]) == 1 and "heritage.html" in res["r4"][0]["url"]
+
+    # Incremental rebuild of one page retains unchanged pages in the search index
+    (src / "brewing.rst").write_text(
+        (src / "brewing.rst").read_text(encoding="utf-8") + "\nUpdated note.\n",
+        encoding="utf-8",
+    )
+    _build_sphinx(src, out)
+    payload2 = json.loads(search_json.read_text(encoding="utf-8"))
+    urls2 = {d["url"] for d in payload2["docs"]}
+    assert any("heritage.html" in u for u in urls2)
+    assert any("brewing.html" in u for u in urls2)
+    assert "konig" in payload2["postings"]
+
+
+def test_aubergine_search_keyboard_nav_and_light_dark_images(tmp_path: Path) -> None:
+    from PIL import Image
+
+    src = tmp_path / "src"
+    out = tmp_path / "out"
+    (src / "img").mkdir(parents=True)
+
+    # Grayscale transparent line-art + user-provided dark image + light-dark SVG
+    line = Image.new("RGBA", (40, 40), (0, 0, 0, 0))
+    for x in range(10, 30):
+        for y in range(10, 30):
+            line.putpixel((x, y), (10, 10, 10, 255))
+    line.save(src / "img" / "aub-line.png")
+    Image.new("RGB", (40, 40), (245, 245, 245)).save(src / "img" / "hero.png")
+    Image.new("RGB", (40, 40), (45, 10, 60)).save(src / "img" / "hero-dark.png")
+    (src / "img" / "vec.svg").write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" style="color-scheme: light dark;">'
+        '<rect style="fill: light-dark(#FAF8FC, #111015);"/></svg>',
+        encoding="utf-8",
+    )
+
+    (src / "conf.py").write_text(
+        """
+extensions = ["doxtr_theme_aubergine"]
+project = "Aubergine Nav & Images"
+""",
+        encoding="utf-8",
+    )
+    (src / "index.rst").write_text(
+        """
+Home
+====
+
+.. image:: img/aub-line.png
+
+.. image:: img/hero.png
+
+.. image:: img/vec.svg
+""",
+        encoding="utf-8",
+    )
+
+    _build_sphinx(src, out)
+
+    index_html = (out / "index.html").read_text(encoding="utf-8")
+    search_html = (out / "search.html").read_text(encoding="utf-8")
+
+    # Search submit buttons must have tabindex="-1" so Tab jumps directly from search bar to results
+    assert re.search(r'<button[^>]*class="doxtr-btn doxtr-btn-primary"[^>]*tabindex="-1"', index_html)
+    assert re.search(r'<button[^>]*class="doxtr-btn doxtr-btn-primary"[^>]*tabindex="-1"', search_html)
+
+    # Aubergine inherited light/dark image pipeline cleanly
+    assert (out / "_images" / "aub-line-dark.png").is_file()
+    assert (out / "_images" / "hero-dark.png").is_file()
+    assert (out / "_images" / "vec-light.svg").is_file()
+    assert (out / "_images" / "vec-dark.svg").is_file()
+    assert 'data-doxtr-dark-src="_images/aub-line-dark.png"' in index_html
+    assert 'data-doxtr-dark-src="_images/hero-dark.png"' in index_html
+    assert 'data-doxtr-dark-src="_images/vec-dark.svg"' in index_html
+    assert 'document.querySelectorAll("[data-doxtr-dark-src]")' in index_html
+
+
+def test_aubergine_top_nav_parts_chapters_and_layout_controls(tmp_path: Path) -> None:
+    # Case A: Project configured with latex_toplevel_sectioning = "part"
+    src_parts = tmp_path / "parts_src"
+    out_parts = tmp_path / "parts_out"
+    (src_parts / "part_b").mkdir(parents=True)
+
+    (src_parts / "conf.py").write_text(
+        """
+extensions = ["doxtr_theme_aubergine"]
+project = "Parts Demo"
+latex_toplevel_sectioning = "part"
+""",
+        encoding="utf-8",
+    )
+    (src_parts / "index.rst").write_text(
+        """
+Parts Home
+==========
+
+.. toctree::
+   :maxdepth: 3
+
+   part_a
+   part_b/part_b
+   part_c
+""",
+        encoding="utf-8",
+    )
+    (src_parts / "part_a.rst").write_text("Part Alpha\n==========\n\nAlpha body.\n", encoding="utf-8")
+    (src_parts / "part_b" / "part_b.rst").write_text(
+        """
+Part Beta
+=========
+
+.. toctree::
+   :maxdepth: 2
+
+   chapter_b1
+""",
+        encoding="utf-8",
+    )
+    (src_parts / "part_b" / "chapter_b1.rst").write_text(
+        """
+Chapter B1
+==========
+
+First Subsection
+----------------
+
+Sub content.
+
+Second Subsection
+-----------------
+
+More content.
+""",
+        encoding="utf-8",
+    )
+    (src_parts / "part_c.rst").write_text("Part Gamma\n==========\n\nGamma body.\n", encoding="utf-8")
+
+    _build_sphinx(src_parts, out_parts)
+
+    index_html = (out_parts / "index.html").read_text(encoding="utf-8")
+    part_b_html = (out_parts / "part_b" / "part_b.html").read_text(encoding="utf-8")
+    chap_html = (out_parts / "part_b" / "chapter_b1.html").read_text(encoding="utf-8")
+    search_html = (out_parts / "search.html").read_text(encoding="utf-8")
+
+    assert (out_parts / "_static" / "doxtr-nav.js").is_file()
+    assert "doxtr-nav.js" in index_html
+    assert 'data-doxtr-nav-kind="part"' in index_html
+    assert "data-doxtr-top-nav-more" in index_html
+    assert "data-doxtr-top-nav-dropdown" in index_html
+
+    # Verify ordered Home + Parts inside top nav list
+    nav_list_m = re.search(
+        r'data-doxtr-top-nav-list[^>]*>(.*?)</div>\s*<div class="doxtr-top-nav-more"',
+        index_html,
+        re.DOTALL,
+    )
+    assert nav_list_m is not None
+    link_labels = re.findall(r"<a\b[^>]*>(.*?)</a>", nav_list_m.group(1), re.DOTALL)
+    assert [re.sub(r"\s+", " ", t).strip() for t in link_labels] == [
+        "Home",
+        "Part Alpha",
+        "Part Beta",
+        "Part Gamma",
+    ]
+
+    # On Part Beta's own page, Part Beta is current; on Chapter B1, Part Beta is active ancestor
+    assert re.search(
+        r'<a[^>]*class="doxtr-top-nav-item is-active"[^>]*aria-current="page"[^>]*>Part Beta</a>',
+        part_b_html,
+    )
+    assert re.search(
+        r'<a[^>]*class="doxtr-top-nav-item is-active"[^>]*href="part_b\.html"[^>]*data-active="true"[^>]*>Part Beta</a>',
+        chap_html,
+    )
+
+    # Sidebar fold & full-width buttons present cleanly
+    assert "data-doxtr-width-toggle" in chap_html
+    assert "data-doxtr-toggle-left-sidebar" in chap_html
+    assert "data-doxtr-toggle-right-sidebar" in chap_html
+    assert 'data-has-left="true" data-has-right="true"' in chap_html
+    assert 'data-has-left="true" data-has-right="false"' in search_html
+    assert "data-doxtr-toggle-right-sidebar" not in search_html
+
+    # Case B: No latex_toplevel_sectioning -> Chapters become top-level header items
+    src_chaps = tmp_path / "chaps_src"
+    out_chaps = tmp_path / "chaps_out"
+    src_chaps.mkdir()
+    (src_chaps / "conf.py").write_text(
+        'extensions = ["doxtr_theme_aubergine"]\nproject = "Chapters Demo"\n',
+        encoding="utf-8",
+    )
+    (src_chaps / "index.rst").write_text(
+        """
+Chapters Home
+=============
+
+.. toctree::
+   :maxdepth: 2
+
+   ch1
+   ch2
+   ch3
+   ch4
+   ch5
+""",
+        encoding="utf-8",
+    )
+    for i in range(1, 6):
+        (src_chaps / f"ch{i}.rst").write_text(f"Chapter {i}\n=========\n\nBody {i}.\n", encoding="utf-8")
+
+    _build_sphinx(src_chaps, out_chaps)
+    chaps_index = (out_chaps / "index.html").read_text(encoding="utf-8")
+    assert 'data-doxtr-nav-kind="chapter"' in chaps_index
+    chaps_list_m = re.search(
+        r'data-doxtr-top-nav-list[^>]*>(.*?)</div>\s*<div class="doxtr-top-nav-more"',
+        chaps_index,
+        re.DOTALL,
+    )
+    assert chaps_list_m is not None
+    chaps_labels = re.findall(r"<a\b[^>]*>(.*?)</a>", chaps_list_m.group(1), re.DOTALL)
+    assert [re.sub(r"\s+", " ", t).strip() for t in chaps_labels] == [
+        "Home",
+        "Chapter 1",
+        "Chapter 2",
+        "Chapter 3",
+        "Chapter 4",
+        "Chapter 5",
+    ]
+
+    # Case C: Single-page docs with no toctree -> falls back to top-level sections
+    src_single = tmp_path / "single_src"
+    out_single = tmp_path / "single_out"
+    src_single.mkdir()
+    (src_single / "conf.py").write_text(
+        'extensions = ["doxtr_theme_aubergine"]\nproject = "Single Page"\n',
+        encoding="utf-8",
+    )
+    (src_single / "index.rst").write_text(
+        """
+Single Page Docs
+================
+
+Overview
+--------
+
+Overview body.
+
+Details
+-------
+
+Details body.
+""",
+        encoding="utf-8",
+    )
+    _build_sphinx(src_single, out_single)
+    single_index = (out_single / "index.html").read_text(encoding="utf-8")
+    assert 'data-doxtr-nav-kind="chapter"' in single_index
+    single_list_m = re.search(
+        r'data-doxtr-top-nav-list[^>]*>(.*?)</div>\s*<div class="doxtr-top-nav-more"',
+        single_index,
+        re.DOTALL,
+    )
+    assert single_list_m is not None
+    single_labels = re.findall(r"<a\b[^>]*>(.*?)</a>", single_list_m.group(1), re.DOTALL)
+    assert [re.sub(r"\s+", " ", t).strip() for t in single_labels] == ["Home", "Overview", "Details"]
+
+
+def test_aubergine_header_document_name_short_name_and_custom_logo(tmp_path: Path) -> None:
+    from PIL import Image
+
+    # 1. Default Aubergine shows project name + shared core icon (never "Doxtr Aubergine" or hard-coded "D" badge)
+    src1 = tmp_path / "src1"
+    out1 = tmp_path / "out1"
+    (src1 / "sub").mkdir(parents=True)
+    (src1 / "conf.py").write_text(
+        """
+extensions = ["doxtr_theme_aubergine"]
+project = "My Project Docs"
+""",
+        encoding="utf-8",
+    )
+    (src1 / "index.rst").write_text(
+        """
+My Project Docs
+===============
+
+.. toctree::
+
+   sub/page
+""",
+        encoding="utf-8",
+    )
+    (src1 / "sub" / "page.rst").write_text("Subpage\n=======\n\nNested content.\n", encoding="utf-8")
+    _build_sphinx(src1, out1)
+
+    idx1 = (out1 / "index.html").read_text(encoding="utf-8")
+    sub1 = (out1 / "sub" / "page.html").read_text(encoding="utf-8")
+    header_m1 = re.search(r"<header\b.*?</header>", idx1, re.DOTALL)
+    assert header_m1 is not None
+    assert '<span class="doxtr-brand-name">My Project Docs</span>' in header_m1.group(0)
+    assert "Doxtr Aubergine" not in header_m1.group(0)
+    assert '<span id="doxtr-drawer-title" class="doxtr-drawer-title">My Project Docs</span>' in idx1
+    assert "doxtr-brand-mark" not in idx1
+    assert 'src="_static/doxtr_icon_small-light.png"' in idx1
+    assert 'data-doxtr-dark-src="_static/doxtr_icon_small-dark.png"' in idx1
+    assert 'src="../_static/doxtr_icon_small-light.png"' in sub1
+    assert 'data-doxtr-dark-src="../_static/doxtr_icon_small-dark.png"' in sub1
+    assert '<link rel="icon" href="_static/doxtr_icon_small.png"' in idx1
+
+    # 2. Custom short_name + custom logo on root and nested pages
+    src2 = tmp_path / "src2"
+    out2 = tmp_path / "out2"
+    (src2 / "sub").mkdir(parents=True)
+    mark = Image.new("RGBA", (48, 48), (0, 0, 0, 0))
+    for x in range(8, 40):
+        for y in range(8, 40):
+            mark.putpixel((x, y), (30, 30, 30, 255))
+    mark.save(src2 / "custom_logo.png")
+    (src2 / "conf.py").write_text(
+        """
+extensions = ["doxtr_theme_aubergine"]
+project = "Very Comprehensive Engineering Handbook"
+html_theme_options = {
+    "short_name": "EngDocs",
+    "logo": "custom_logo.png",
+}
+""",
+        encoding="utf-8",
+    )
+    (src2 / "index.rst").write_text(
+        """
+Home
+====
+
+.. toctree::
+
+   sub/guide
+""",
+        encoding="utf-8",
+    )
+    (src2 / "sub" / "guide.rst").write_text("Guide\n=====\n\nBody.\n", encoding="utf-8")
+    _build_sphinx(src2, out2)
+
+    idx2 = (out2 / "index.html").read_text(encoding="utf-8")
+    sub2 = (out2 / "sub" / "guide.html").read_text(encoding="utf-8")
+    assert '<span class="doxtr-brand-name">EngDocs</span>' in idx2
+    assert 'title="Very Comprehensive Engineering Handbook"' in idx2
+    assert 'src="_static/custom_logo-light.png"' in idx2
+    assert 'data-doxtr-dark-src="_static/custom_logo-dark.png"' in idx2
+    assert 'src="../_static/custom_logo-light.png"' in sub2
+    assert 'data-doxtr-dark-src="../_static/custom_logo-dark.png"' in sub2
