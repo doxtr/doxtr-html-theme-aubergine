@@ -771,3 +771,193 @@ Wide Diagrams
     assert "height: auto !important;" in aub_css
     assert not re.search(r"dialog\.doxtr-lightbox\s*\{[^}]*display:\s*flex", aub_css)
 
+
+def test_aubergine_left_sidebar_expand_modes_and_sync_markup(tmp_path: Path) -> None:
+    from io import StringIO
+    from sphinx.application import Sphinx
+
+    def _make_site(base: Path, conf_extra: str) -> None:
+        (base / "part_a").mkdir(parents=True)
+        (base / "part_b").mkdir(parents=True)
+        (base / "conf.py").write_text(
+            f'extensions = ["doxtr_theme_aubergine"]\nproject = "Sidebar Sync"\n{conf_extra}\n',
+            encoding="utf-8",
+        )
+        (base / "index.rst").write_text(
+            """
+Home
+====
+
+.. toctree::
+   :maxdepth: 4
+
+   part_a/index
+   part_b/index
+""",
+            encoding="utf-8",
+        )
+        (base / "part_a" / "index.rst").write_text(
+            "Part A\n======\n\n.. toctree::\n   :maxdepth: 3\n\n   ch1\n   ch2\n",
+            encoding="utf-8",
+        )
+        (base / "part_a" / "ch1.rst").write_text(
+            "Chapter 1\n=========\n\nSec 1.1\n-------\n\nSub 1.1.1\n~~~~~~~~~\n\nBody.\n",
+            encoding="utf-8",
+        )
+        (base / "part_a" / "ch2.rst").write_text(
+            "Chapter 2\n=========\n\nSec 2.1\n-------\n\nNext body.\n",
+            encoding="utf-8",
+        )
+        (base / "part_b" / "index.rst").write_text(
+            "Part B\n======\n\n.. toctree::\n   :maxdepth: 3\n\n   ch3\n",
+            encoding="utf-8",
+        )
+        (base / "part_b" / "ch3.rst").write_text("Chapter 3\n=========\n\nB body.\n", encoding="utf-8")
+
+    # 1. Default mode ("current") + footer pagination sync across chapters
+    src_def = tmp_path / "src_def"
+    out_def = tmp_path / "out_def"
+    _make_site(src_def, "")
+    _build_sphinx(src_def, out_def)
+
+    ch1_html = (out_def / "part_a" / "ch1.html").read_text(encoding="utf-8")
+    ch2_html = (out_def / "part_a" / "ch2.html").read_text(encoding="utf-8")
+    aub_css = (out_def / "_static" / "doxtr-aubergine.css").read_text(encoding="utf-8")
+
+    nav_attrs = re.findall(r'<nav\b[^>]*data-doxtr-sidebar-nav[^>]*data-nav-expand="([^"]+)"', ch1_html)
+    assert nav_attrs == ["current", "current"]  # Desktop sidebar + mobile drawer
+    assert 'href="#sec-1-1"' in ch1_html and "Sub 1.1.1" in ch1_html and "Part B" in ch1_html
+    assert '<a class="current reference internal" href="#">Chapter 1</a>' in ch1_html
+    # Following footer Next link from ch1 -> ch2 highlights Chapter 2 as current in left sidebar
+    assert re.search(r'<a class="doxtr-page-link doxtr-page-next" href="ch2\.html"', ch1_html)
+    assert '<a class="current reference internal" href="#">Chapter 2</a>' in ch2_html
+    assert "doxtr-aubergine.css" in ch1_html
+    assert '[data-nav-expand="current"] li:not(.current) > ul' in aub_css
+    assert '[data-nav-expand="current_subtree"] li.current > a.current ~ ul ul' in aub_css
+    assert "in oklch" not in aub_css
+
+    # 2. Option modes: html_theme_options["navigation_expand"], top-level doxtr_navigation_expand, precedence & invalid warning
+    for label, conf_extra, expected_mode, expect_warn in (
+        ("opt_subtree", 'html_theme_options = {"navigation_expand": "current_subtree"}', "current_subtree", False),
+        ("opt_all", 'html_theme_options = {"navigation_expand": "all"}', "all", False),
+        ("cfg_alias", 'doxtr_navigation_expand = "subtree"', "current_subtree", False),
+        (
+            "opt_precedence",
+            'doxtr_navigation_expand = "current"\nhtml_theme_options = {"navigation_expand": "all"}',
+            "all",
+            False,
+        ),
+        ("invalid_fallback", 'html_theme_options = {"navigation_expand": "bogus"}', "current", True),
+    ):
+        s_dir = tmp_path / f"src_{label}"
+        o_dir = tmp_path / f"out_{label}"
+        _make_site(s_dir, conf_extra)
+        warn_buf = StringIO()
+        app = Sphinx(
+            str(s_dir),
+            str(s_dir),
+            str(o_dir),
+            str(tmp_path / f"dt_{label}"),
+            buildername="html",
+            status=None,
+            warning=warn_buf,
+        )
+        app.build()
+        page_html = (o_dir / "part_a" / "ch1.html").read_text(encoding="utf-8")
+        modes = re.findall(r'<nav\b[^>]*data-doxtr-sidebar-nav[^>]*data-nav-expand="([^"]+)"', page_html)
+        assert modes == [expected_mode, expected_mode]
+        if expect_warn:
+            assert "Unknown navigation_expand value 'bogus'" in warn_buf.getvalue()
+        else:
+            assert "Unknown navigation_expand value" not in warn_buf.getvalue()
+
+
+def test_aubergine_top_left_icon_dark_mode_flip_and_parallel_build(tmp_path: Path) -> None:
+    import subprocess
+    import sys
+    from PIL import Image
+
+    src = tmp_path / "src_icon"
+    out = tmp_path / "out_icon"
+    (src / "sub").mkdir(parents=True)
+    (src / "conf.py").write_text(
+        """
+project = "Aubergine Dark Icon"
+extensions = []
+html_theme = "doxtr_aubergine"
+doxtr_dark_mode = True
+doxtr_html_dark_images = False
+doxtr_image_exclude_patterns = ["*.png"]
+""",
+        encoding="utf-8",
+    )
+    (src / "index.rst").write_text(
+        """
+Home
+====
+
+.. toctree::
+
+   sub/page
+""",
+        encoding="utf-8",
+    )
+    (src / "sub" / "page.rst").write_text("Nested\n======\n\nBody.\n", encoding="utf-8")
+
+    _build_sphinx(src, out)
+
+    dark_icon_path = out / "_static" / "doxtr_icon_small-dark.png"
+    assert dark_icon_path.is_file()
+    with Image.open(dark_icon_path) as im:
+        rgba = im.convert("RGBA")
+        pixels = list(rgba.get_flattened_data()) if hasattr(rgba, "get_flattened_data") else list(rgba.getdata())
+        transparent = [px for px in pixels if px[3] == 0]
+        opaque = [px for px in pixels if px[3] >= 128]
+        assert len(transparent) > len(pixels) * 0.5
+        assert len(opaque) > 100
+        assert all(px[:3] == (255, 255, 255) for px in opaque)
+
+    idx_html = (out / "index.html").read_text(encoding="utf-8")
+    sub_html = (out / "sub" / "page.html").read_text(encoding="utf-8")
+    core_css = (out / "_static" / "doxtr-core.css").read_text(encoding="utf-8")
+    aub_css = (out / "_static" / "doxtr-aubergine.css").read_text(encoding="utf-8")
+
+    # Both header and drawer logos on root and nested pages have light, dark, and auto-invert attrs
+    assert idx_html.count('data-doxtr-dark-src="_static/doxtr_icon_small-dark.png"') >= 2
+    assert idx_html.count('data-doxtr-auto-invert="true"') >= 2
+    assert sub_html.count('data-doxtr-dark-src="../_static/doxtr_icon_small-dark.png"') >= 2
+    assert sub_html.count('data-doxtr-auto-invert="true"') >= 2
+    assert '.doxtr-brand-logo[data-doxtr-auto-invert="true"]' in core_css
+    assert 'role="dialog"' not in idx_html
+    assert "in oklch" not in aub_css
+
+    # Parallel -j 2 build with index & search disabled still emits white dark icon & attrs
+    src_par = tmp_path / "src_par"
+    out_par = tmp_path / "out_par"
+    src_par.mkdir()
+    (src_par / "conf.py").write_text(
+        """
+project = "Parallel Icon"
+extensions = []
+html_theme = "doxtr_aubergine"
+html_use_index = False
+html_use_search = False
+""",
+        encoding="utf-8",
+    )
+    toc = "\n".join(f"   p{i}" for i in range(4))
+    (src_par / "index.rst").write_text(f"Parallel\n========\n\n.. toctree::\n\n{toc}\n", encoding="utf-8")
+    for i in range(4):
+        (src_par / f"p{i}.rst").write_text(f"Page {i}\n======\n\nContent {i}.\n", encoding="utf-8")
+
+    proc = subprocess.run(
+        [sys.executable, "-m", "sphinx", "-b", "html", "-j", "2", str(src_par), str(out_par)],
+        capture_output=True,
+        text=True,
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert (out_par / "_static" / "doxtr_icon_small-dark.png").is_file()
+    for page_name in ("index.html", "p0.html", "p3.html"):
+        page_html = (out_par / page_name).read_text(encoding="utf-8")
+        assert 'data-doxtr-dark-src="_static/doxtr_icon_small-dark.png"' in page_html
+

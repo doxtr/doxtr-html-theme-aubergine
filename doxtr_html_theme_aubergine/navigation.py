@@ -12,6 +12,59 @@ from sphinx import addnodes
 _EXTERNAL_URI_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*://")
 _SPECIAL_DOCS = frozenset({"genindex", "modindex", "py-modindex"})
 
+VALID_NAVIGATION_EXPAND_MODES = frozenset({"current", "current_subtree", "all"})
+_NAVIGATION_EXPAND_ALIASES = {
+    "current": "current",
+    "active": "current",
+    "compact": "current",
+    "collapsed": "current",
+    "current_subtree": "current_subtree",
+    "current-subtree": "current_subtree",
+    "subtree": "current_subtree",
+    "branch": "current_subtree",
+    "children": "current_subtree",
+    "all": "all",
+    "full": "all",
+    "expanded": "all",
+    "always": "all",
+}
+
+
+def normalize_navigation_expand(raw: Any, *, warn: Any = None) -> str:
+    """Normalize ``navigation_expand`` / ``doxtr_navigation_expand`` to a canonical mode."""
+    if raw is None or raw == "":
+        return "current"
+    if isinstance(raw, bool):
+        return "all" if raw else "current"
+    key = str(raw).strip().lower().replace(" ", "_")
+    normalized = _NAVIGATION_EXPAND_ALIASES.get(key)
+    if normalized in VALID_NAVIGATION_EXPAND_MODES:
+        return normalized
+    if callable(warn):
+        warn(raw)
+    return "current"
+
+
+def resolve_navigation_expand(
+    config: Any,
+    context: dict[str, Any] | None = None,
+    *,
+    warn: Any = None,
+) -> str:
+    """Resolve active sidebar expansion mode with explicit theme option precedence."""
+    theme_options = getattr(config, "html_theme_options", None) or {}
+    if isinstance(theme_options, dict) and "navigation_expand" in theme_options:
+        explicit = theme_options.get("navigation_expand")
+        if explicit is not None and explicit != "":
+            return normalize_navigation_expand(explicit, warn=warn)
+
+    top_flag = getattr(config, "doxtr_navigation_expand", None)
+    if top_flag is not None and top_flag != "":
+        return normalize_navigation_expand(top_flag, warn=warn)
+
+    ctx_val = (context or {}).get("theme_navigation_expand", "current")
+    return normalize_navigation_expand(ctx_val, warn=warn)
+
 
 def get_top_nav_kind(config: Any) -> str:
     """Return ``'part'`` when ``latex_toplevel_sectioning == 'part'``, else ``'chapter'``."""

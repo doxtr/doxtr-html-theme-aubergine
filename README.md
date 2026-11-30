@@ -3,7 +3,7 @@
 Default Doxtr Sphinx HTML theme (`doxtr_aubergine` / `doxtr_html_theme_aubergine` / `aubergine`), inheriting `doxtr_core`:
 
 - **Aubergine Design Language**: Deep black ink, cobalt blue, vibrant orange, and rich violet/aubergine in both light and dark modes (`--dd-*` tokens).
-- **PyData-Inspired Reading & Navigation**: Sticky header with global navigation & instant search launcher, left section tree, crisp readable prose measure, and right section scrollspy outline.
+- **PyData-Inspired Reading & Navigation**: Sticky header with global navigation & instant search launcher, viewport-synced left section tree with configurable expansion (`current`, `current_subtree`, `all`), crisp readable prose measure, and right section scrollspy outline.
 - **Responsive Diagrams & Zoomable Lightbox**: Wide images and SVG/PlantUML diagrams automatically scale down to fit the middle article column without overlapping sidebars, and clicking any diagram opens a full-screen fit-to-viewport lightbox with zoom in (`+`), zoom out (`-`), reset (`0`), and pan controls (opt out per image with `.no-lightbox` or `data-no-lightbox`).
 - **Smart Full-Text Search**: Build-time positional inverted index (`_static/doxtr-search-index.json`) with German/diacritic & orthography folding (`konig` / `koenig` -> `könig`, `strasse` -> `Straße`, `cafe` -> `café`) and DevonTHINK query syntax (`NEAR/n`, `BEFORE/n`, `AFTER/n`, `AND`, `OR`, `NOT`, `-term`, `"exact phrase"`, `*`/`?` wildcards, `title:`/`heading:`/`section:` field prefixes, parentheses).
 
@@ -27,6 +27,24 @@ When you also want unified multi-format Aubergine styling for HTML, PDF, and EPU
 ```python
 # conf.py
 extensions = ["doxtr_theme_aubergine"]
+```
+
+## Left Sidebar Sync & Tree Expansion Options
+
+The left navigation sidebar stays synchronized with the middle viewport when scrolling through subsections or navigating via the footer `Previous` / `Next` links, automatically highlighting the active entry and scrolling it into view inside the sidebar. You can control how much of the part/chapter tree stays expanded using `html_theme_options["navigation_expand"]` (or top-level `doxtr_navigation_expand`):
+
+- `"current"` *(default)*: Compacts other parts and sibling chapters, expanding only the active ancestor path and current chapter/section branch as you read or scroll.
+- `"current_subtree"`: Compacts other parts and sibling chapters, while expanding everything beneath the currently selected part/chapter (`alias: "subtree"`).
+- `"all"`: Keeps the full part/chapter tree expanded up to `navigation_depth` (`aliases: "full"`, `"expanded"`).
+
+```python
+# conf.py
+html_theme = "doxtr_aubergine"
+html_theme_options = {
+    "navigation_expand": "current_subtree",  # "current" (default) | "current_subtree" | "all"
+}
+# Or as a top-level conf.py flag:
+# doxtr_navigation_expand = "all"
 ```
 
 ## Mixing & Matching Themes per Format

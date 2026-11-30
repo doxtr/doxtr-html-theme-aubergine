@@ -10,15 +10,16 @@ from sphinx.util import logging
 
 from doxtr_theme_core import (
     activate_brand_theme,
+    add_config_value_if_missing,
     get_active_theme,
     has_explicit_brand_config,
     register_renderer,
 )
 
-from .navigation import extract_top_nav_items, get_top_nav_kind
+from .navigation import extract_top_nav_items, get_top_nav_kind, resolve_navigation_expand
 from .search_index import SearchIndexBuilder, extract_article_html
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 logger = logging.getLogger(__name__)
 
@@ -68,6 +69,21 @@ def _on_builder_inited(app: Any) -> None:
     app.add_js_file("doxtr-search.js", priority=800)
 
 
+def _warn_invalid_navigation_expand(app: Any, raw: Any) -> None:
+    warned = getattr(app, "_doxtr_warned_nav_expand", None)
+    if warned is None:
+        warned = set()
+        app._doxtr_warned_nav_expand = warned
+    marker = repr(raw)
+    if marker in warned:
+        return
+    warned.add(marker)
+    logger.warning(
+        "[Doxtr HTML Aubergine] Unknown navigation_expand value %r; expected 'current', 'current_subtree', or 'all'. Falling back to 'current'.",
+        raw,
+    )
+
+
 def _on_html_page_context(
     app: Any,
     pagename: str,
@@ -79,6 +95,11 @@ def _on_html_page_context(
         return
     context["doxtr_top_nav_kind"] = get_top_nav_kind(app.config)
     context["doxtr_top_nav_items"] = extract_top_nav_items(app, pagename, context)
+    context["doxtr_navigation_expand"] = resolve_navigation_expand(
+        app.config,
+        context,
+        warn=lambda raw: _warn_invalid_navigation_expand(app, raw),
+    )
     body = context.get("body") or ""
     raw_title = context.get("title") or pagename
     clean_title = unescape(str(raw_title))
@@ -120,6 +141,7 @@ def _on_build_finished(app: Any, exception: Exception | None) -> None:
 def setup(app: Any) -> dict[str, Any]:
     """Sphinx extension entry point for ``doxtr_html_theme_aubergine``."""
     app.setup_extension("doxtr_html_theme_core")
+    add_config_value_if_missing(app, "doxtr_navigation_expand", None, "html")
 
     # Apply Aubergine palette/fonts if registered and user hasn't picked another brand
     try:
