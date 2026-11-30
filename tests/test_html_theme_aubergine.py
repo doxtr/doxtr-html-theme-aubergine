@@ -512,3 +512,27 @@ Home
     assert 'data-doxtr-dark-src="_static/custom_logo-dark.png"' in idx2
     assert 'src="../_static/custom_logo-light.png"' in sub2
     assert 'data-doxtr-dark-src="../_static/custom_logo-dark.png"' in sub2
+
+
+def test_epub_builder_skips_html_aubergine_hooks() -> None:
+    from types import SimpleNamespace
+    from doxtr_html_theme_aubergine import _is_html_builder, _on_builder_inited, _on_html_page_context
+
+    class _DummyApp:
+        def __init__(self, name: str, fmt: str = "html") -> None:
+            self.builder = SimpleNamespace(name=name, format=fmt)
+            self.js: list[str] = []
+
+        def add_js_file(self, filename: str, **_kw: object) -> None:
+            self.js.append(filename)
+
+    for epub_name in ("epub", "epub3"):
+        epub_app = _DummyApp(epub_name, "html")
+        assert _is_html_builder(epub_app) is False
+        _on_builder_inited(epub_app)
+        assert epub_app.js == []
+        ctx: dict[str, object] = {}
+        _on_html_page_context(epub_app, "index", "page.html", ctx, None)
+        assert ctx == {}
+
+    assert _is_html_builder(_DummyApp("html", "html")) is True

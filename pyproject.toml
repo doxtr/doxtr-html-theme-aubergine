@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "doxtr-html-theme-aubergine"
-version = "0.1.0"
+version = "0.1.1"
 authors = [{ name = "Jens Frey" }]
 description = "Default Aubergine Sphinx HTML theme (black/blue/orange/violet, PyData-inspired reading layout, and smart positional DevonTHINK-like search)."
 readme = "README.md"

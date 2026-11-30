@@ -13,7 +13,7 @@ from doxtr_theme_core import get_active_theme, register_renderer
 from .navigation import extract_top_nav_items, get_top_nav_kind
 from .search_index import SearchIndexBuilder, extract_article_html
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 
 logger = logging.getLogger(__name__)
 
@@ -33,9 +33,12 @@ def _is_html_builder(app: Any) -> bool:
     builder = getattr(app, "builder", None)
     if builder is None:
         return False
+    name = str(getattr(builder, "name", "") or "").lower()
+    if name.startswith("epub"):
+        return False
     return (
         getattr(builder, "format", None) == "html"
-        or getattr(builder, "name", "") in HTML_BUILDERS
+        or name in HTML_BUILDERS
     )
 
 
