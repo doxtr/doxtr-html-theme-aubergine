@@ -536,3 +536,238 @@ def test_epub_builder_skips_html_aubergine_hooks() -> None:
         assert ctx == {}
 
     assert _is_html_builder(_DummyApp("html", "html")) is True
+
+
+def test_aubergine_html_autoload_mix_and_match_and_shared_colors(tmp_path: Path) -> None:
+    import importlib.util
+    from sphinx.application import Sphinx
+
+    # 1) Zero-extension auto-loading (like pydata_sphinx_theme) across all 3 theme aliases
+    for idx, theme_name in enumerate(("doxtr_aubergine", "doxtr_html_theme_aubergine", "aubergine")):
+        src = tmp_path / f"auto_{idx}"
+        out = tmp_path / f"out_auto_{idx}"
+        src.mkdir()
+        (src / "conf.py").write_text(
+            f"""
+project = "Aub Auto"
+extensions = []
+html_theme = "{theme_name}"
+doxtr_dark_mode = True
+""",
+            encoding="utf-8",
+        )
+        (src / "index.rst").write_text(
+            """
+Auto Aubergine
+==============
+
+.. stylebox:: note
+   :title: Auto Box
+
+   Loaded directly from html_theme.
+""",
+            encoding="utf-8",
+        )
+        app = Sphinx(str(src), str(src), str(out), str(tmp_path / f"dt_auto_{idx}"), buildername="html")
+        assert "doxtr_html_theme_aubergine" in app.extensions
+        assert "doxtr_pdf_theme_aubergine" not in app.extensions
+        assert "doxtr_epub_theme_aubergine" not in app.extensions
+        app.build()
+        html = (out / "index.html").read_text(encoding="utf-8")
+        tokens = (out / "_static" / "doxtr-tokens.css").read_text(encoding="utf-8").lower()
+        assert "doxtr-aubergine.css" in html
+        assert "doxtr-search.js" in html
+        assert "doxtr-nav.js" in html
+        assert "doxtr-lightbox.js" in html
+        assert "doxtr-stylebox" in html
+        assert 'meta name="color-scheme" id="doxtr-color-scheme-meta" content="dark"' in html
+        assert "#5b21b6" in tokens
+
+    # 2) Mix-and-match: doxtr_theme_aubergine + foreign html_theme leaks zero doxtr HTML assets
+    foreign = "pydata_sphinx_theme" if importlib.util.find_spec("pydata_sphinx_theme") else "basic"
+    src_m = tmp_path / "mix_foreign"
+    out_m = tmp_path / "out_mix_foreign"
+    src_m.mkdir()
+    (src_m / "conf.py").write_text(
+        f"""
+project = "Mix Foreign"
+extensions = ["doxtr_theme_aubergine"]
+html_theme = "{foreign}"
+""",
+        encoding="utf-8",
+    )
+    (src_m / "index.rst").write_text("Foreign\n=======\n\nBody.\n", encoding="utf-8")
+    _build_sphinx(src_m, out_m)
+    html_m = (out_m / "index.html").read_text(encoding="utf-8")
+    for forbidden in (
+        "doxtr-core.css",
+        "doxtr-aubergine.css",
+        "doxtr-core.js",
+        "doxtr-search.js",
+        "doxtr-nav.js",
+        "doxtr-lightbox.js",
+    ):
+        assert forbidden not in html_m
+
+    # 3) Shared Aubergine colors with different HTML layout (doxtr_core)
+    src_s = tmp_path / "shared_colors"
+    out_s = tmp_path / "out_shared_colors"
+    src_s.mkdir()
+    (src_s / "conf.py").write_text(
+        """
+project = "Shared Colors"
+extensions = ["doxtr_theme_aubergine"]
+html_theme = "doxtr_core"
+""",
+        encoding="utf-8",
+    )
+    (src_s / "index.rst").write_text("Shared\n======\n\nBody.\n", encoding="utf-8")
+    app_s = Sphinx(str(src_s), str(src_s), str(out_s), str(tmp_path / "dt_shared_s"), buildername="html")
+    assert "doxtr_html_theme_core" in app_s.extensions
+    assert "doxtr_html_theme_aubergine" not in app_s.extensions
+    app_s.build()
+    html_s = (out_s / "index.html").read_text(encoding="utf-8")
+    tokens_s = (out_s / "_static" / "doxtr-tokens.css").read_text(encoding="utf-8").lower()
+    assert "doxtr-core.css" in html_s
+    assert "doxtr-aubergine.css" not in html_s
+    assert "doxtr-search.js" not in html_s
+    assert "#5b21b6" in tokens_s
+
+
+def test_aubergine_html_with_preloaded_pdf_core_and_cli_brand_override(tmp_path: Path) -> None:
+    import importlib.util
+    from io import StringIO
+    from sphinx.application import Sphinx
+
+    # Case A: Preloaded extension sets stale auto core spec/dark palette at config-inited; lazy Aubergine
+    # html_theme must supersede it cleanly without recursion warnings and without pulling in PDF Aubergine.
+    src_a = tmp_path / "preloaded_pdf_src"
+    out_a = tmp_path / "preloaded_pdf_out"
+    src_a.mkdir()
+    has_pdf_core = importlib.util.find_spec("doxtr_pdf_theme_core") is not None
+    preloaded_exts = ["doxtr_pdf_theme_core"] if has_pdf_core else ["doxtr_theme_core"]
+    (src_a / "conf.py").write_text(
+        f"""
+project = "Preloaded PDF Core"
+extensions = {preloaded_exts!r}
+html_theme = "doxtr_aubergine"
+
+def _stale_core_dark(app, config):
+    config.doxtr_dark_semantic_palette = {{"primary": "#AABBDE", "page": "#242424"}}
+
+def setup(app):
+    app.connect("config-inited", _stale_core_dark, priority=900)
+""",
+        encoding="utf-8",
+    )
+    (src_a / "index.rst").write_text("Preloaded\n=========\n\nBody.\n", encoding="utf-8")
+    warn_a = StringIO()
+    app_a = Sphinx(
+        str(src_a),
+        str(src_a),
+        str(out_a),
+        str(tmp_path / "dt_preloaded"),
+        buildername="html",
+        status=None,
+        warning=warn_a,
+    )
+    assert "maximum recursion depth exceeded" not in warn_a.getvalue().lower()
+    assert "Could not load renderer" not in warn_a.getvalue()
+    assert app_a.config.doxtr_active_brand == "aubergine"
+    assert "doxtr_pdf_theme_aubergine" not in app_a.extensions
+    app_a.build(force_all=True)
+    tokens_a = (out_a / "_static" / "doxtr-tokens.css").read_text(encoding="utf-8").lower()
+    assert "#5b21b6" in tokens_a
+    assert "#c4b5fd" in tokens_a
+    assert "#111015" in tokens_a
+
+    # Case B: CLI override -D doxtr_theme_brand=core respects core brand without recursion
+    src_b = tmp_path / "cli_core_src"
+    out_b = tmp_path / "cli_core_out"
+    src_b.mkdir()
+    (src_b / "conf.py").write_text(
+        """
+project = "CLI Core Brand"
+extensions = ["doxtr_theme_aubergine"]
+""",
+        encoding="utf-8",
+    )
+    (src_b / "index.rst").write_text("CLI Core\n========\n\nBody.\n", encoding="utf-8")
+    warn_b = StringIO()
+    app_b = Sphinx(
+        str(src_b),
+        str(src_b),
+        str(out_b),
+        str(tmp_path / "dt_cli_core"),
+        buildername="html",
+        confoverrides={"doxtr_theme_brand": "core"},
+        status=None,
+        warning=warn_b,
+    )
+    assert "maximum recursion depth exceeded" not in warn_b.getvalue().lower()
+    assert "Could not load renderer" not in warn_b.getvalue()
+    assert app_b.config.doxtr_active_brand == "core"
+
+
+def test_aubergine_wide_image_autofit_and_lightbox(tmp_path: Path) -> None:
+    from PIL import Image
+
+    src = tmp_path / "src"
+    out = tmp_path / "out"
+    (src / "img").mkdir(parents=True)
+    Image.new("RGB", (2400, 400), (91, 33, 182)).save(src / "img" / "wide-roadmap.png")
+
+    (src / "conf.py").write_text(
+        """
+extensions = ["doxtr_theme_aubergine"]
+project = "Wide Media Docs"
+""",
+        encoding="utf-8",
+    )
+    (src / "index.rst").write_text(
+        """
+Wide Diagrams
+=============
+
+.. figure:: img/wide-roadmap.png
+   :width: 2400px
+   :alt: Long running roadmap
+
+   Full project timeline
+
+.. raw:: html
+
+   <p class="plantuml">
+     <object data="_static/wide.svg" type="image/svg+xml" style="width:2400px;height:500px"></object>
+   </p>
+""",
+        encoding="utf-8",
+    )
+
+    _build_sphinx(src, out)
+
+    index_html = (out / "index.html").read_text(encoding="utf-8")
+    aub_css = (out / "_static" / "doxtr-aubergine.css").read_text(encoding="utf-8")
+    lightbox_js = out / "_static" / "doxtr-lightbox.js"
+
+    assert lightbox_js.is_file()
+    assert "doxtr-lightbox.js" in index_html
+    assert 'id="doxtr-lightbox"' in index_html
+    assert 'closedby="any"' in index_html
+    assert 'role="dialog"' not in index_html
+    assert "data-doxtr-lightbox-zoom-in" in index_html
+    assert "data-doxtr-lightbox-zoom-out" in index_html
+    assert "data-doxtr-lightbox-zoom-reset" in index_html
+    assert "data-doxtr-lightbox-close" in index_html
+    assert "data-doxtr-lightbox-img" in index_html
+
+    lightbox_match = re.search(r"<dialog\b[^>]*doxtr-lightbox[^>]*>", index_html, re.DOTALL)
+    assert lightbox_match is not None and "aria-modal" not in lightbox_match.group(0)
+
+    assert "in oklch" not in aub_css
+    assert ".doxtr-article img:not(.doxtr-no-autofit)" in aub_css
+    assert 'object[type="image/svg+xml"]:not(.doxtr-no-autofit)' in aub_css
+    assert "max-width: 100% !important;" in aub_css
+    assert "height: auto !important;" in aub_css
+    assert not re.search(r"dialog\.doxtr-lightbox\s*\{[^}]*display:\s*flex", aub_css)
+

@@ -31,7 +31,7 @@ jobs:
         run: python -m build
       - name: Install package
         run: pip install dist/*.whl
-      - name: Run Node search and nav tests
-        run: node --test tests/test_search.mjs tests/test_nav.mjs
+      - name: Run Node search, nav, and lightbox tests
+        run: node --test tests/test_search.mjs tests/test_nav.mjs tests/test_lightbox.mjs
       - name: Run Python tests
         run: python -m pytest tests/ -v --tb=short

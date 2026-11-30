@@ -678,6 +678,20 @@
     }
   }
 
+  function isPrimarySearchShortcut(event, inEditable) {
+    if (!event || event.defaultPrevented || event.isComposing || event.keyCode === 229) {
+      return false;
+    }
+    const key = typeof event.key === "string" ? event.key.toLowerCase() : "";
+    if (key === "/" && !inEditable && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      return true;
+    }
+    if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && key === "k") {
+      return true;
+    }
+    return false;
+  }
+
   function initBrowserSearchUi() {
     if (typeof document === "undefined") return;
     const modal = document.getElementById("doxtr-search-modal");
@@ -705,14 +719,13 @@
     if (closeBtn && modal) closeBtn.addEventListener("click", () => modal.close());
 
     document.addEventListener("keydown", (event) => {
-      if (event.isComposing || event.keyCode === 229) return;
       const target = event.target;
       const inEditable =
         target &&
         (target.tagName === "INPUT" ||
           target.tagName === "TEXTAREA" ||
           target.isContentEditable);
-      if ((event.key === "/" && !inEditable) || ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k")) {
+      if (isPrimarySearchShortcut(event, inEditable)) {
         event.preventDefault();
         openModal();
       }
@@ -825,5 +838,6 @@
     searchIndex,
     highlightArticleMatches,
     attachSearchKeyboardNavigation,
+    isPrimarySearchShortcut,
   };
 });

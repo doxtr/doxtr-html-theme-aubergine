@@ -8,12 +8,17 @@ from typing import Any
 from docutils.utils import unescape
 from sphinx.util import logging
 
-from doxtr_theme_core import get_active_theme, register_renderer
+from doxtr_theme_core import (
+    activate_brand_theme,
+    get_active_theme,
+    has_explicit_brand_config,
+    register_renderer,
+)
 
 from .navigation import extract_top_nav_items, get_top_nav_kind
 from .search_index import SearchIndexBuilder, extract_article_html
 
-__version__ = "0.1.1"
+__version__ = "0.2.0"
 
 logger = logging.getLogger(__name__)
 
@@ -36,10 +41,14 @@ def _is_html_builder(app: Any) -> bool:
     name = str(getattr(builder, "name", "") or "").lower()
     if name.startswith("epub"):
         return False
-    return (
-        getattr(builder, "format", None) == "html"
-        or name in HTML_BUILDERS
-    )
+    is_html = getattr(builder, "format", None) == "html" or name in HTML_BUILDERS
+    if not is_html:
+        return False
+    theme = getattr(builder, "theme", None)
+    if theme is not None and hasattr(theme, "get_theme_dirs"):
+        dirs = {Path(str(d)).resolve() for d in theme.get_theme_dirs()}
+        return THEME_DIR.resolve() in dirs
+    return True
 
 
 def _get_collector(app: Any) -> SearchIndexBuilder:
@@ -54,6 +63,7 @@ def _on_builder_inited(app: Any) -> None:
     if not _is_html_builder(app):
         return
     app.add_js_file("doxtr-nav.js", priority=650)
+    app.add_js_file("doxtr-lightbox.js", priority=700)
     app.add_js_file("doxtr-search-index.js", priority=750)
     app.add_js_file("doxtr-search.js", priority=800)
 
@@ -117,12 +127,12 @@ def setup(app: Any) -> dict[str, Any]:
     except ImportError:
         pass
     active = get_active_theme(app.config)
-    if active.name == "core":
-        raw_cfg = getattr(app.config, "_raw_config", None) or {}
-        if not raw_cfg.get("doxtr_theme_brand"):
-            app.setup_extension("doxtr_theme_aubergine")
+    if active.name == "core" and not has_explicit_brand_config(app.config):
+        activate_brand_theme(app, "aubergine")
 
     app.add_html_theme("doxtr_aubergine", str(THEME_DIR))
+    app.add_html_theme("doxtr_html_theme_aubergine", str(THEME_DIR))
+    app.add_html_theme("aubergine", str(THEME_DIR))
     app.connect("builder-inited", _on_builder_inited)
     app.connect("html-page-context", _on_html_page_context)
     app.connect("build-finished", _on_build_finished)

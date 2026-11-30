@@ -1,0 +1,61 @@
+<dialog
+  class="doxtr-lightbox"
+  id="doxtr-lightbox"
+  closedby="any"
+  aria-labelledby="doxtr-lightbox-caption"
+>
+  <div class="doxtr-lightbox-frame" data-doxtr-lightbox-frame>
+    <div class="doxtr-lightbox-toolbar" role="toolbar" aria-label="Image viewer controls">
+      <p id="doxtr-lightbox-caption" class="doxtr-lightbox-caption" data-doxtr-lightbox-caption></p>
+      <div class="doxtr-lightbox-controls">
+        <button
+          type="button"
+          class="doxtr-icon-btn doxtr-lightbox-btn"
+          data-doxtr-lightbox-zoom-out
+          aria-label="Zoom out"
+          title="Zoom out (-)"
+        >
+          <span aria-hidden="true">&minus;</span>
+        </button>
+        <button
+          type="button"
+          class="doxtr-icon-btn doxtr-lightbox-btn doxtr-lightbox-zoom-reset"
+          data-doxtr-lightbox-zoom-reset
+          aria-label="Reset zoom to fit screen"
+          title="Fit to screen (0)"
+        >
+          <span data-doxtr-lightbox-zoom-label>Fit</span>
+        </button>
+        <button
+          type="button"
+          class="doxtr-icon-btn doxtr-lightbox-btn"
+          data-doxtr-lightbox-zoom-in
+          aria-label="Zoom in"
+          title="Zoom in (+)"
+        >
+          <span aria-hidden="true">+</span>
+        </button>
+        <button
+          type="button"
+          class="doxtr-icon-btn doxtr-lightbox-btn doxtr-lightbox-close"
+          data-doxtr-lightbox-close
+          aria-label="Close image viewer"
+          title="Close (Esc)"
+        >
+          <span aria-hidden="true">&#10005;</span>
+        </button>
+      </div>
+    </div>
+    <div
+      class="doxtr-lightbox-stage"
+      data-doxtr-lightbox-stage
+      tabindex="0"
+      role="region"
+      aria-label="Zoomable image viewport"
+    >
+      <div class="doxtr-lightbox-canvas" data-doxtr-lightbox-canvas>
+        <img class="doxtr-lightbox-img" data-doxtr-lightbox-img alt="" decoding="async" />
+      </div>
+    </div>
+  </div>
+</dialog>

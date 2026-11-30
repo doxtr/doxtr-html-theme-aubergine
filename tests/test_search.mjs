@@ -265,3 +265,39 @@ test("Keyboard navigation skips Search button on Tab and navigates results with 
   const emptyTab = input.dispatch("keydown", { key: "Tab", shiftKey: false });
   assert.equal(emptyTab.defaultPrevented, false);
 });
+
+test("isPrimarySearchShortcut opens on Cmd/Ctrl+K or /, never on Cmd/Ctrl+Shift+K", () => {
+  assert.equal(
+    DoxtrSearch.isPrimarySearchShortcut({ metaKey: true, shiftKey: false, key: "k" }, false),
+    true
+  );
+  assert.equal(
+    DoxtrSearch.isPrimarySearchShortcut({ ctrlKey: true, shiftKey: false, key: "K" }, true),
+    true
+  );
+  assert.equal(
+    DoxtrSearch.isPrimarySearchShortcut({ key: "/" }, false),
+    true
+  );
+  assert.equal(
+    DoxtrSearch.isPrimarySearchShortcut({ key: "/" }, true),
+    false
+  );
+  // Cmd-Shift-K / Ctrl-Shift-K belong to bookmark search (doxtr-xlink), never site search modal
+  assert.equal(
+    DoxtrSearch.isPrimarySearchShortcut({ metaKey: true, shiftKey: true, key: "K" }, false),
+    false
+  );
+  assert.equal(
+    DoxtrSearch.isPrimarySearchShortcut({ ctrlKey: true, shiftKey: true, key: "k" }, false),
+    false
+  );
+  assert.equal(
+    DoxtrSearch.isPrimarySearchShortcut({ metaKey: true, altKey: true, key: "k" }, false),
+    false
+  );
+  assert.equal(
+    DoxtrSearch.isPrimarySearchShortcut({ metaKey: true, key: "k", defaultPrevented: true }, false),
+    false
+  );
+});
