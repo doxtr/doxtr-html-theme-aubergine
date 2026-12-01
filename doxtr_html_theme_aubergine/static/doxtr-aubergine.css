@@ -2,11 +2,6 @@
 
 @layer theme {
   :root {
-    --doxtr-aub-violet: #5b21b6;
-    --doxtr-aub-blue: #1d4ed8;
-    --doxtr-aub-orange: #c2410c;
-    --doxtr-aub-black: #111318;
-    --doxtr-aub-plum: #772953;
     --doxtr-header-h: 3.75rem;
     --doxtr-measure: 76ch;
   }

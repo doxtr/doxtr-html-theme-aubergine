@@ -1,0 +1,36 @@
+/* doxtr-html-theme-aubergine: Brand-agnostic token overrides for sphinx-needs (unlayered, priority 875) */
+
+table.NEEDS_TABLE.NEEDS_TABLE thead th,
+table.NEEDS_DATATABLES.NEEDS_DATATABLES thead th {
+  background-color: var(--dd-primary);
+  color: var(--dd-on-primary);
+  border-color: var(--dd-primary);
+}
+
+table.NEEDS_TABLE.NEEDS_TABLE thead th p,
+table.NEEDS_DATATABLES.NEEDS_DATATABLES thead th p,
+table.NEEDS_TABLE.NEEDS_TABLE thead th a,
+table.NEEDS_DATATABLES.NEEDS_DATATABLES thead th a,
+table.NEEDS_TABLE.NEEDS_TABLE thead th a:hover,
+table.NEEDS_DATATABLES.NEEDS_DATATABLES thead th a:hover,
+table.NEEDS_DATATABLES.NEEDS_DATATABLES thead th button.needstable-sort {
+  color: var(--dd-on-primary);
+}
+
+table.need.need.need {
+  border-inline-start: 4px solid var(--dd-primary);
+}
+
+div.needstable input.needstable-search-input:focus-visible,
+div.needstable select.needstable-page-size-select:focus-visible,
+div.needstable button:focus-visible,
+div.needstable details.needstable-columns > summary:focus-visible {
+  outline: 2px solid var(--dd-accent);
+  outline-offset: 2px;
+}
+
+div.needstable button.needstable-button:hover:not(:disabled),
+div.needstable button.needstable-page:hover:not(:disabled),
+div.needstable details.needstable-columns > summary:hover {
+  border-color: var(--dd-primary);
+}

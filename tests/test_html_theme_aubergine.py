@@ -961,3 +961,81 @@ html_use_search = False
         page_html = (out_par / page_name).read_text(encoding="utf-8")
         assert 'data-doxtr-dark-src="_static/doxtr_icon_small-dark.png"' in page_html
 
+
+def test_aubergine_html_sphinx_needs_tables_and_wcag(tmp_path: Path) -> None:
+    src = tmp_path / "src_aub_needs"
+    out = tmp_path / "out_aub_needs"
+    src.mkdir()
+    (src / "conf.py").write_text(
+        """
+extensions = ["doxtr_theme_aubergine", "sphinx_needs"]
+project = "Aubergine Needs"
+doxtr_color_scheme = "auto"
+""",
+        encoding="utf-8",
+    )
+    (src / "index.rst").write_text(
+        """
+Aubergine Needs Demo
+====================
+
+.. req:: Aubergine Req
+   :id: AUB_001
+   :status: implemented
+
+   Body text with :need:`AUB_002` link.
+
+.. spec:: Aubergine Spec
+   :id: AUB_002
+   :status: open
+
+   Open spec item.
+
+.. needtable:: Interactive Needs
+   :columns: id, title, status
+   :style: datatables
+   :style_row: needs_[[copy('status')]]
+   :show_filters:
+
+.. needtable:: Static Needs
+   :columns: id, title, status
+   :style: table
+   :style_row: needs_[[copy('status')]]
+""",
+        encoding="utf-8",
+    )
+    _build_sphinx(src, out)
+
+    idx_html = (out / "index.html").read_text(encoding="utf-8")
+    tokens_css = (out / "_static" / "doxtr-tokens.css").read_text(encoding="utf-8")
+    aub_needs_path = out / "_static" / "doxtr-aubergine-needs.css"
+    assert aub_needs_path.is_file()
+    aub_needs_css = aub_needs_path.read_text(encoding="utf-8")
+
+    # Renderer separation: shared Aubergine CSS must not hardcode Aubergine hexes or Ubuntu font
+    low = aub_needs_css.lower()
+    for aub_hex in ("#5b21b6", "#772953", "#2c001e", "#111015", "#c4b5fd"):
+        assert aub_hex not in low
+    assert "ubuntu" not in low
+    assert "in oklch" not in low
+
+    # CSS load order: sphinx-needs modern.css < doxtr-needs.css < doxtr-aubergine-needs.css
+    assert idx_html.index("modern.css") < idx_html.index("doxtr-needs.css") < idx_html.index("doxtr-aubergine-needs.css")
+
+    root_m = re.search(r":root\s*\{(.*?)\}", tokens_css, re.DOTALL)
+    dark_m = re.search(
+        r"@media\s*\(prefers-color-scheme:\s*dark\)\s*\{\s*:root\s*\{(.*?)\}",
+        tokens_css,
+        re.DOTALL,
+    )
+    assert root_m is not None and dark_m is not None
+    for mode, block in (("light", root_m.group(1)), ("dark", dark_m.group(1))):
+        vmap = {
+            k.strip(): v.strip()
+            for k, v in re.findall(r"(--dd-[a-z0-9-]+)\s*:\s*([^;]+);", block)
+        }
+        assert get_contrast_ratio(vmap["--dd-on-primary"], vmap["--dd-primary"]) >= 4.5, mode
+        for tint_k in ("--dd-tint-success", "--dd-tint-danger", "--dd-tint-warning", "--dd-tint-info"):
+            assert get_contrast_ratio(vmap["--dd-text"], vmap[tint_k]) >= 4.5, f"{mode} {tint_k}"
+            assert get_contrast_ratio(vmap["--dd-link"], vmap[tint_k]) >= 4.5, f"{mode} {tint_k}"
+

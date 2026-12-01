@@ -19,7 +19,7 @@ from doxtr_theme_core import (
 from .navigation import extract_top_nav_items, get_top_nav_kind, resolve_navigation_expand
 from .search_index import SearchIndexBuilder, extract_article_html
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 
 logger = logging.getLogger(__name__)
 
@@ -52,6 +52,13 @@ def _is_html_builder(app: Any) -> bool:
     return True
 
 
+def _has_sphinx_needs(app: Any) -> bool:
+    exts = set((getattr(app, "extensions", None) or {}).keys())
+    cfg_exts = getattr(getattr(app, "config", None), "extensions", None) or ()
+    exts.update(str(e) for e in cfg_exts)
+    return bool({"sphinx_needs", "sphinxcontrib.needs"} & exts)
+
+
 def _get_collector(app: Any) -> SearchIndexBuilder:
     collector = getattr(app, "_doxtr_search_collector", None)
     if collector is None:
@@ -63,6 +70,8 @@ def _get_collector(app: Any) -> SearchIndexBuilder:
 def _on_builder_inited(app: Any) -> None:
     if not _is_html_builder(app):
         return
+    if _has_sphinx_needs(app):
+        app.add_css_file("doxtr-aubergine-needs.css", priority=875)
     app.add_js_file("doxtr-nav.js", priority=650)
     app.add_js_file("doxtr-lightbox.js", priority=700)
     app.add_js_file("doxtr-search-index.js", priority=750)
