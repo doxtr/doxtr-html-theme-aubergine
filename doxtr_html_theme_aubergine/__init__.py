@@ -19,7 +19,7 @@ from doxtr_theme_core import (
 from .navigation import extract_top_nav_items, get_top_nav_kind, resolve_navigation_expand
 from .search_index import SearchIndexBuilder, extract_article_html
 
-__version__ = "0.4.0"
+__version__ = "0.4.1"
 
 logger = logging.getLogger(__name__)
 

@@ -111,7 +111,11 @@ Der König besuchte ein altes Café an der Schlossstraße.
     assert index_html.index("doxtr-core.css") < index_html.index("doxtr-aubergine.css")
     assert "--dd-primary: #5B21B6;" in tokens_css
     assert "--dd-secondary: #1D4ED8;" in tokens_css
-    assert "--dd-accent: #C2410C;" in tokens_css
+    accent_m = re.search(r"--dd-accent:\s*(#[0-9A-Fa-f]{6});", tokens_css)
+    assert accent_m is not None
+    accent_hex = accent_m.group(1)
+    for surface_bg in ("#FFFFFF", "#FAF8FC", "#F2ECF9"):
+        assert get_contrast_ratio(accent_hex, surface_bg) >= 4.5
     assert "Ubuntu Sans" in tokens_css
     assert "doxtr-search-modal" in index_html
     assert 'closedby="any"' in index_html

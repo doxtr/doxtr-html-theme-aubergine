@@ -85,3 +85,12 @@ doxtr_semantic_palette = {
     "dark": {"primary": "#93C5FD", "page": "#0F172A"},
 }
 ```
+
+## Preview
+
+Rendered from [doxamples](https://github.com/doxtr/doxamples).
+
+| Light Mode | Dark Mode |
+| --- | --- |
+| ![Aubergine HTML Light](previews/doxamples-html-aubergine-light.png) | ![Aubergine HTML Dark](previews/doxamples-html-aubergine-dark.png) |
+
