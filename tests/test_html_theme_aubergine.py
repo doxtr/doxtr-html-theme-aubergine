@@ -1043,3 +1043,46 @@ Aubergine Needs Demo
             assert get_contrast_ratio(vmap["--dd-text"], vmap[tint_k]) >= 4.5, f"{mode} {tint_k}"
             assert get_contrast_ratio(vmap["--dd-link"], vmap[tint_k]) >= 4.5, f"{mode} {tint_k}"
 
+
+def test_aubergine_html_copies_bundled_fonts_and_emits_font_faces(tmp_path: Path) -> None:
+    src = tmp_path / "font_src"
+    out = tmp_path / "font_out"
+    src.mkdir()
+    (src / "conf.py").write_text(
+        """
+project = "Aubergine Font Test"
+html_theme = "doxtr_aubergine"
+""",
+        encoding="utf-8",
+    )
+    (src / "index.rst").write_text(
+        """
+Aubergine Web Fonts
+===================
+
+Body text with ``inline_code()`` and **bold**.
+""",
+        encoding="utf-8",
+    )
+    _build_sphinx(src, out)
+
+    tokens_css = (out / "_static" / "doxtr-tokens.css").read_text(encoding="utf-8")
+    assert "@font-face" in tokens_css
+    assert "font-family: 'Ubuntu';" in tokens_css
+    assert "font-family: 'Ubuntu Mono';" in tokens_css
+    for expected in (
+        "Ubuntu-Light.ttf",
+        "Ubuntu-Regular.ttf",
+        "Ubuntu-Medium.ttf",
+        "Ubuntu-Bold.ttf",
+        "UbuntuMono-Regular.ttf",
+        "UbuntuMono-Bold.ttf",
+    ):
+        assert expected in tokens_css
+
+    urls = re.findall(r"url\('(fonts/[^']+)'\)", tokens_css)
+    assert len(urls) == 12
+    for rel in urls:
+        font_file = out / "_static" / rel
+        assert font_file.is_file() and font_file.stat().st_size > 1000, f"Missing {rel}"
+
