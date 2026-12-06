@@ -31,8 +31,17 @@ jobs:
           pip install build pytest sphinx-needs
       - name: Build package
         run: python -m build
-      - name: Install package
-        run: pip install dist/*.whl
+      - name: Install dependencies and package
+        env:
+          DOXTR_DEV_REPO_TOKEN: ${{ secrets.DOXTR_DEV_REPO_TOKEN }}
+        run: |
+          if [ -n "${DOXTR_DEV_REPO_TOKEN:-}" ]; then
+            git config --global "url.https://x-access-token:${DOXTR_DEV_REPO_TOKEN}@github.com/doxtr/.insteadOf" "https://github.com/doxtr/"
+            pip install "git+https://github.com/doxtr/doxtr-theme-core-dev.git@main"
+            pip install "git+https://github.com/doxtr/doxtr-html-theme-core-dev.git@main"
+            pip install "git+https://github.com/doxtr/doxtr-theme-aubergine-dev.git@main"
+          fi
+          pip install dist/*.whl
       - name: Run Node search, nav, and lightbox tests
         run: node --test tests/test_search.mjs tests/test_nav.mjs tests/test_lightbox.mjs
       - name: Run Python tests
